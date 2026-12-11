@@ -1,0 +1,16 @@
+node_modules/
+dist/
+dev-dist/
+.vite/
+*.tsbuildinfo
+*.log
+.DS_Store
+.env
+.env.*
+# The iOS project is generated on the build machine (see .github/workflows/ios.yml).
+ios/
+*.ipa
+*.xcarchive
+xcuserdata/
+# local screenshots from the check script
+screenshots/
