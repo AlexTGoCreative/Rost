@@ -1,0 +1,74 @@
+# Builds an unsigned Rost.ipa on a GitHub macOS runner.
+#
+# There is no Mac in this project: this workflow is the Mac. Download the
+# Rost.ipa artifact from the finished run and install it from Windows with
+# Sideloadly, which signs it with your own Apple ID. See README.md.
+name: iOS build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    # Capacitor 9 needs Xcode 27. If this label is retired, pick the newest
+    # image that ships Xcode 27 from https://github.com/actions/runner-images
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build the web app
+        run: npm run build
+
+      - name: Create the iOS project
+        run: |
+          npx cap add ios
+          npx @capacitor/assets generate --ios
+          BUILD_NUMBER="${{ github.run_number }}" bash scripts/ios-configure.sh
+          npx cap sync ios
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Archive (unsigned)
+        working-directory: ios/App
+        run: |
+          xcodebuild archive \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tail -n 60
+
+      - name: Package Rost.ipa
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/Rost.ipa" Payload
+          ls -lh "$GITHUB_WORKSPACE/Rost.ipa"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Rost-ipa
+          path: Rost.ipa
+          if-no-files-found: error
+          retention-days: 30
